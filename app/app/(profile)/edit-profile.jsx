@@ -133,13 +133,17 @@ export default function EditProfileScreen() {
     if (item.id !== facultyId) {
       setFacultyId(item.id);
       setDepartmentId(''); // Reset department when faculty changes
+      setLevel(null); // Reset level when faculty changes
     }
     setShowFacultyModal(false);
     setFacultySearch('');
   };
 
   const handleSelectDepartment = (item) => {
-    setDepartmentId(item.id);
+    if (item.id !== departmentId) {
+      setDepartmentId(item.id);
+      setLevel(null); // Reset level when department changes
+    }
     setShowDeptModal(false);
     setDeptSearch('');
   };
@@ -148,7 +152,14 @@ export default function EditProfileScreen() {
     if (!name.trim()) return Alert.alert("Error", "Full Name cannot be empty");
     if (!username.trim()) return Alert.alert("Error", "Username cannot be empty");
 
-    if (facultyId && !departmentId) {
+    if (!facultyId) {
+      return Alert.alert(
+        "Faculty Required",
+        "Please select your faculty first."
+      );
+    }
+
+    if (!departmentId) {
       return Alert.alert(
         "Department Required",
         "Selecting a faculty requires choosing your specific department."
@@ -332,10 +343,13 @@ export default function EditProfileScreen() {
 
             {/* Level Selector */}
             <View style={styles.formControl}>
-              <Text style={[styles.label, { color: theme.textSecondary }]}>Academic Level</Text>
-              <View style={styles.levelRow}>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>
+                Academic Level
+                {!facultyId ? ' (Select Faculty first)' : !departmentId ? ' (Select Department first)' : ''}
+              </Text>
+              <View style={[styles.levelRow, { opacity: facultyId && departmentId ? 1 : 0.5 }]}>
                 {LEVELS.map((lvl) => {
-                  const isSelected = level === lvl;
+                  const isSelected = level === lvl && Boolean(facultyId && departmentId);
                   return (
                     <TouchableOpacity
                       key={lvl}
@@ -346,7 +360,17 @@ export default function EditProfileScreen() {
                           borderColor: isSelected ? theme.primary : theme.border,
                         }
                       ]}
-                      onPress={() => setLevel(lvl)}
+                      onPress={() => {
+                        if (!facultyId) {
+                          Alert.alert('Notice', 'Please select a faculty first.');
+                          return;
+                        }
+                        if (!departmentId) {
+                          Alert.alert('Notice', 'Please select a department first.');
+                          return;
+                        }
+                        setLevel(lvl);
+                      }}
                       activeOpacity={0.8}
                     >
                       <Text

@@ -15,6 +15,9 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import { Buffer } from 'buffer';
 import { useThemeStore } from '../../store/themeStore';
 import { useQuizStore } from '../../store/quizStore';
 
@@ -83,17 +86,78 @@ export default function CourseMaterialsScreen() {
     setDownloadingId(material.id);
     try {
       const res = await downloadCourseMaterial(offeringId, material.id);
-      if (res.success) {
-        if (material.fileUrl) {
+      if (res.success && res.data) {
+        const rawName = material.originalFileName || `${material.title || 'material'}.pdf`;
+        const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const fileUri = `${FileSystem.cacheDirectory}${safeName}`;
+        const base64Data = Buffer.from(res.data).toString('base64');
+
+        await FileSystem.writeAsStringAsync(fileUri, base64Data, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+
+        setMaterialsData((prev) =>
+          prev.map((m) =>
+            m.id === material.id
+              ? { ...m, downloadCount: (m.downloadCount || 0) + 1 }
+              : m
+          )
+        );
+
+        const canShare = await Sharing.isAvailableAsync();
+        if (canShare) {
+          await Sharing.shareAsync(fileUri, {
+            mimeType: material.mimeType || 'application/octet-stream',
+            dialogTitle: material.title || 'Open Course Material',
+          });
+        } else if (material.fileUrl) {
           await Linking.openURL(material.fileUrl);
         } else {
-          Alert.alert('Downloaded', `"${material.title}" is ready.`);
+          Alert.alert('Downloaded', `"${material.title}" has been saved.`);
         }
       } else {
-        Alert.alert('Download Error', res.error?.message || 'Unable to download file.');
+        const errStatus = res.error?.status;
+        const errCode = res.error?.code;
+        const errMessage = res.error?.message || 'Unable to download this file.';
+        const lower = errMessage.toLowerCase();
+
+        if (
+          errStatus === 403 &&
+          (errCode === 'PREMIUM_ENTITLEMENT_REQUIRED' ||
+            lower.includes('subscription') ||
+            lower.includes('pass') ||
+            lower.includes('premium'))
+        ) {
+          Alert.alert('Subscription Required', errMessage, [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Get Semester Pass',
+              onPress: () => router.push('/premium'),
+            },
+          ]);
+        } else if (
+          errStatus === 404 ||
+          errStatus === 410 ||
+          lower.includes('not found') ||
+          lower.includes('missing') ||
+          lower.includes('expired') ||
+          lower.includes('re-uploaded')
+        ) {
+          Alert.alert(
+            'Material Unavailable',
+            errMessage.includes('storage') || errMessage.includes('not found')
+              ? errMessage
+              : 'This material could not be found or has expired. Please ask your lecturer to re-upload it.'
+          );
+        } else {
+          Alert.alert('Download Error', errMessage);
+        }
       }
     } catch (e) {
-      Alert.alert('Error', e.message || 'Failed to download file.');
+      Alert.alert(
+        'Download Failed',
+        e?.message || 'An unexpected error occurred while saving or opening this material.'
+      );
     } finally {
       setDownloadingId(null);
     }

@@ -123,7 +123,19 @@ export default function CourseDiscussionsScreen() {
 
     if (res.success && res.data) {
       setReplyText('');
-      const newReply = res.data.reply;
+      const rawReply = res.data?.reply || res.data;
+      if (!rawReply || typeof rawReply !== 'object' || !rawReply.content) {
+        await handleOpenThread(activeThread);
+        return;
+      }
+      const newReply = {
+        ...rawReply,
+        authorName:
+          rawReply.authorName ||
+          rawReply.author?.fullName ||
+          (rawReply.authorRole === 'LECTURER' ? 'Lecturer' : 'Student'),
+        authorAvatar: rawReply.authorAvatar || rawReply.author?.avatarUrl || null,
+      };
       // Update thread replies locally
       setActiveThread((prev) => {
         const nextReplies = [...(prev?.replies || []), newReply];
@@ -344,7 +356,7 @@ export default function CourseDiscussionsScreen() {
                 </Text>
               </View>
             ) : (
-              activeThread.replies.map((reply, idx) => (
+              activeThread.replies.filter(Boolean).map((reply, idx) => (
                 <View
                   key={reply.id || idx}
                   style={[

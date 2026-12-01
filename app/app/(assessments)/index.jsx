@@ -11,6 +11,8 @@ import {
   Platform,
   Modal,
   ScrollView,
+  Alert,
+  TextInput,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -59,6 +61,8 @@ export default function AssessmentsIndexScreen() {
   const [enrollError, setEnrollError] = useState(null);
   const [enrollingOfferingId, setEnrollingOfferingId] = useState(null);
   const [enrollSuccessMsg, setEnrollSuccessMsg] = useState(null);
+  const [enrollScopeFilter, setEnrollScopeFilter] = useState('all'); // 'all' | 'recommended'
+  const [enrollSearch, setEnrollSearch] = useState('');
 
   const handleOpenEnrollModal = async () => {
     setEnrollModalVisible(true);
@@ -627,38 +631,6 @@ export default function AssessmentsIndexScreen() {
         </View>
 
         <View style={styles.actionRow}>
-          <TouchableOpacity
-            style={[styles.attendanceBtn, { borderColor: theme.border || '#D1D5DB' }]}
-            onPress={() => handleViewAttendance(item)}
-          >
-            <Ionicons name="calendar-outline" size={15} color={theme.primary} style={{ marginRight: 4 }} />
-            <Text style={[styles.attendanceBtnText, { color: theme.primary }]}>Attendance</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.attendanceBtn, { borderColor: theme.border || '#D1D5DB' }]}
-            onPress={() => handleViewMaterials(item)}
-          >
-            <Ionicons name="folder-open-outline" size={15} color="#0284C7" style={{ marginRight: 4 }} />
-            <Text style={[styles.attendanceBtnText, { color: '#0284C7' }]}>Materials</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.attendanceBtn, { borderColor: theme.border || '#D1D5DB' }]}
-            onPress={() => handleViewAnnouncements(item)}
-          >
-            <Ionicons name="megaphone-outline" size={15} color="#D97706" style={{ marginRight: 4 }} />
-            <Text style={[styles.attendanceBtnText, { color: '#D97706' }]}>Notices</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.attendanceBtn, { borderColor: theme.border || '#D1D5DB' }]}
-            onPress={() => handleViewDiscussions(item)}
-          >
-            <Ionicons name="chatbubbles-outline" size={15} color="#4F46E5" style={{ marginRight: 4 }} />
-            <Text style={[styles.attendanceBtnText, { color: '#4F46E5' }]}>Discussions</Text>
-          </TouchableOpacity>
-
           {item.studentAttemptStatus === 'IN_PROGRESS' ? (
             <TouchableOpacity
               style={[styles.actionBtn, { backgroundColor: '#F59E0B' }]}
@@ -1230,6 +1202,71 @@ export default function AssessmentsIndexScreen() {
               </View>
             ) : null}
 
+            {/* Scope Filter & Search Bar */}
+            {!loadingOfferings && availableOfferings.length > 0 && (
+              <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4, gap: 8 }}>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity
+                    onPress={() => setEnrollScopeFilter('all')}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 7,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                      backgroundColor: enrollScopeFilter === 'all' ? theme.primary : (isDarkMode ? '#1F2937' : '#F3F4F6'),
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: '600',
+                        color: enrollScopeFilter === 'all' ? '#FFFFFF' : (theme.textSecondary || '#6B7280'),
+                      }}
+                    >
+                      All Courses ({availableOfferings.length})
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setEnrollScopeFilter('recommended')}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 7,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                      backgroundColor: enrollScopeFilter === 'recommended' ? theme.primary : (isDarkMode ? '#1F2937' : '#F3F4F6'),
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: '600',
+                        color: enrollScopeFilter === 'recommended' ? '#FFFFFF' : (theme.textSecondary || '#6B7280'),
+                      }}
+                    >
+                      My Dept & Level ({availableOfferings.filter((o) => o.isRecommended).length})
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <TextInput
+                  value={enrollSearch}
+                  onChangeText={setEnrollSearch}
+                  placeholder="Search course code, title, or department..."
+                  placeholderTextColor={theme.textSecondary || '#9CA3AF'}
+                  style={{
+                    backgroundColor: isDarkMode ? '#1F2937' : '#F9FAFB',
+                    borderColor: theme.border || '#E5E7EB',
+                    borderWidth: 1,
+                    borderRadius: 10,
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    fontSize: 13,
+                    color: theme.text || '#111827',
+                  }}
+                />
+              </View>
+            )}
+
             {/* Modal Body */}
             {loadingOfferings ? (
               <View style={[styles.centered, { paddingVertical: 48 }]}>
@@ -1250,7 +1287,16 @@ export default function AssessmentsIndexScreen() {
               </View>
             ) : (
               <FlatList
-                data={availableOfferings}
+                data={availableOfferings.filter((item) => {
+                  if (enrollScopeFilter === 'recommended' && !item.isRecommended) return false;
+                  const q = enrollSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    (item.courseCode || '').toLowerCase().includes(q) ||
+                    (item.courseTitle || '').toLowerCase().includes(q) ||
+                    (item.departmentName || '').toLowerCase().includes(q)
+                  );
+                })}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
                 renderItem={({ item }) => (

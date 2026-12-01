@@ -1838,26 +1838,61 @@ export const useQuizStore = create(
         try {
           const response = await api.get(
             `/auth/offerings/${offeringId}/materials/${materialId}/download`,
-            { responseType: 'blob' }
+            { responseType: 'arraybuffer' }
           );
           return {
             success: true,
             data: response.data,
+            contentType: response.headers?.['content-type'] || null,
           };
         } catch (error) {
           let formatted = formatAxiosError(error);
-          if (error.response?.data && typeof error.response.data.text === 'function') {
-            try {
-              const text = await error.response.data.text();
+          const status = error.response?.status;
+          let code = error.response?.data?.code || null;
+
+          // Decode JSON error payload from arraybuffer/blob response
+          try {
+            const rawData = error.response?.data;
+            let text = null;
+            if (rawData instanceof ArrayBuffer || ArrayBuffer.isView(rawData)) {
+              const { Buffer } = require('buffer');
+              text = Buffer.from(rawData).toString('utf8');
+            } else if (rawData && typeof rawData.text === 'function') {
+              text = await rawData.text();
+            }
+            if (text) {
               const parsed = JSON.parse(text);
               if (parsed?.message) {
                 formatted = { ...formatted, message: parsed.message };
               }
-            } catch {}
+              if (parsed?.code) {
+                code = parsed.code;
+              }
+            }
+          } catch {}
+
+          // Provide clear, user-friendly fallback messages by status
+          let friendlyMessage = formatted?.message;
+          if (status === 403 || code === 'PREMIUM_ENTITLEMENT_REQUIRED') {
+            friendlyMessage =
+              friendlyMessage ||
+              'An active Brain Buzz semester subscription is required to access or download this material.';
+          } else if (status === 404 || status === 410) {
+            friendlyMessage =
+              friendlyMessage ||
+              'This material could not be found or has expired. It may have been removed by the lecturer.';
+          } else if (!friendlyMessage || friendlyMessage.includes('status code')) {
+            friendlyMessage = 'Unable to download this material right now. Please try again.';
           }
+
           return {
             success: false,
-            error: formatted,
+            error: {
+              ...formatted,
+              status,
+              code,
+              message: friendlyMessage,
+            },
           };
         }
       },
